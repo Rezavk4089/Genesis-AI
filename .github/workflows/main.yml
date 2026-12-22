@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "Genesis-AI-V1.0.zip"
-      - ".github/workflows/main.yml"
+      - '**.zip'
+      - '.github/workflows/main.yml'
 
 permissions:
   contents: read
@@ -24,30 +24,54 @@ jobs:
         with:
           node-version: 22
 
-      - name: Extract Genesis AI ZIP
+      - name: Find and extract project ZIP
+        shell: bash
         run: |
+          mapfile -t ZIP_FILES < <(
+            find . -maxdepth 1 -type f -iname '*.zip' | sort
+          )
+
+          if [ "${#ZIP_FILES[@]}" -eq 0 ]; then
+            echo "ERROR: No ZIP file found in repository root."
+            exit 1
+          fi
+
+          if [ "${#ZIP_FILES[@]}" -gt 1 ]; then
+            echo "ERROR: More than one ZIP file found."
+            printf '%s\n' "${ZIP_FILES[@]}"
+            echo "Keep only one project ZIP in repository root."
+            exit 1
+          fi
+
+          ZIP_FILE="${ZIP_FILES[0]}"
+          echo "Selected project: $ZIP_FILE"
+
           mkdir extracted
-          unzip -q Genesis-AI-V1.0.zip -d extracted
+          unzip -q "$ZIP_FILE" -d extracted
 
           PROJECT_FILE=$(find extracted -name package.json -print -quit)
 
           if [ -z "$PROJECT_FILE" ]; then
-            echo "ERROR: package.json not found"
+            echo "ERROR: package.json not found inside ZIP."
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
           cp -a "$PROJECT_DIR"/. .
+
           rm -rf extracted
 
-          sed -i '/bundledWebRuntime/d' capacitor.config.ts
+          if [ -f capacitor.config.ts ]; then
+            sed -i '/bundledWebRuntime/d' capacitor.config.ts
+          fi
 
       - name: Install dependencies
         run: |
           npm install
-          npm install -D @capacitor/cli@^7.4.3 @tsconfig/svelte @types/three
+          npm install -D @capacitor/cli @tsconfig/svelte @types/three
 
-      - name: Build Genesis AI
+      - name: Build web project
         run: npm run build
 
       - name: Setup Java
@@ -62,7 +86,10 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Create Android project
-        run: npx cap add android
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
 
       - name: Sync Android project
         run: npx cap sync android
