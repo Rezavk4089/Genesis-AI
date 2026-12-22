@@ -1,0 +1,72 @@
+
+name: Genesis AI Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Genesis-AI-V1.0.zip"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extract project ZIP
+        run: |
+          mkdir extracted
+          unzip -q Genesis-AI-V1.0.zip -d extracted
+          PROJECT_FILE=$(find extracted -name package.json -print -quit)
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "package.json not found"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+          cp -a "$PROJECT_DIR"/. .
+          echo "Project extracted successfully"
+
+      - name: Install dependencies
+        run: |
+          npm install
+          npm install --no-save @capacitor/cli @tsconfig/svelte
+
+      - name: Build web project
+        run: npm run build
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create Android project
+        run: npx cap add android
+
+      - name: Sync Android project
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Genesis-AI-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
