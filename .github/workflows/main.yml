@@ -34,12 +34,13 @@ jobs:
           fi
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
           cp -a "$PROJECT_DIR"/. .
-          echo "Project extracted successfully"
+          rm -rf extracted
+          sed -i '/bundledWebRuntime/d' capacitor.config.ts
 
       - name: Install dependencies
         run: |
           npm install
-          npm install --no-save @capacitor/cli @tsconfig/svelte
+          npm install -D @capacitor/cli @tsconfig/svelte @types/three
 
       - name: Build web project
         run: npm run build
